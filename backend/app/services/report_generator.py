@@ -302,8 +302,8 @@ def generate_vapt_pdf_report(report_metadata: dict, vulnerabilities: list, db: S
         name = v.vulnerability_name if hasattr(v, 'vulnerability_name') else v.get('vulnerability_name', 'N/A')
         severity = v.severity if hasattr(v, 'severity') else v.get('severity', 'Medium')
         cwe = v.cwe_id if hasattr(v, 'cwe_id') else v.get('cwe_id', 'N/A')
-        file_path = v.file_name if hasattr(v, 'file_name') else v.get('file_name', 'N/A')
-        line = v.line_number if hasattr(v, 'line_number') else v.get('line_number', 0)
+        file_path = (v.file_name if hasattr(v, 'file_name') else v.get('file_name')) or 'N/A'
+        line = v.line_number if hasattr(v, 'line_number') else v.get('line_number')
         status = v.status if hasattr(v, 'status') else v.get('status', 'Open')
         
         # Color coding severity block
@@ -317,23 +317,29 @@ def generate_vapt_pdf_report(report_metadata: dict, vulnerabilities: list, db: S
             sev_bg = "#fef9c3"; sev_fg = "#854d0e"
         elif severity.capitalize() == "Low":
             sev_bg = "#dbeafe"; sev_fg = "#1e40af"
-            
+
+        location_clause = ""
+        if file_path and file_path != "N/A" and line and line > 0:
+            location_clause = f" Detected in {file_path} at line {line}."
+        elif file_path and file_path != "N/A":
+            location_clause = f" Affected target/location: {file_path}."
+
         cwe_details = {
             "vulnerability_name": name,
             "owasp_category": "A03:2021-Injection" if "injection" in name.lower() or "xss" in name.lower() else "General Vulnerability",
             "capec_id": "N/A",
-            "description": f"An occurrence of {name} has been detected in {file_path} at line {line}.",
+            "description": f"An occurrence of {name} was reported.{location_clause}".strip(),
             "recommendations": "Verify the vulnerability and validate user parameters. Restrict input validation and apply secure output escaping."
         }
         
-        if db and cwe:
+        if db and cwe and cwe != "N/A":
             from app.services import knowledge_base as kb_service
             kb_item = kb_service.get_item_by_cwe(db, cwe)
             if kb_item:
                 cwe_details["vulnerability_name"] = kb_item.vulnerability_name
                 cwe_details["owasp_category"] = kb_item.owasp_category
                 cwe_details["capec_id"] = kb_item.capec_id or "N/A"
-                cwe_details["description"] = f"{kb_item.description}\nDetected in {file_path} at line {line}."
+                cwe_details["description"] = f"{kb_item.description}{location_clause}"
                 cwe_details["recommendations"] = kb_item.recommendations
 
         
@@ -349,8 +355,8 @@ def generate_vapt_pdf_report(report_metadata: dict, vulnerabilities: list, db: S
                 Paragraph(f"<b>Status:</b> {status}", body_style),
             ],
             [
-                Paragraph(f"<b>File:</b> {file_path}", body_style),
-                Paragraph(f"<b>Line Number:</b> {line}", body_style),
+                Paragraph(f"<b>Target / File:</b> {file_path}", body_style),
+                Paragraph(f"<b>Line Number:</b> {line if (line and line > 0) else 'N/A'}", body_style),
                 Paragraph("", body_style) # Empty cell for alignment
             ]
         ]

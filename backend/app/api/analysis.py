@@ -119,7 +119,7 @@ async def analyze_report(
                 "language": getattr(v_obj, "language", "Unknown") or "Unknown",
                 "framework": getattr(v_obj, "framework", "Unknown") or "Unknown",
                 "file": v_obj.file_name or "N/A",
-                "line": v_obj.line_number or 1,
+                "line": v_obj.line_number,
                 "description": v_obj.description or "N/A",
                 "why_vulnerable": getattr(v_obj, "why_vulnerable", "N/A"),
                 "knowledge_base_remediation": getattr(v_obj, "remediation", "N/A"),

@@ -123,7 +123,7 @@ def correlate_report_and_code(
                 status = "NOT CONFIRMED IN CODE"
                 confidence = "Medium (File Inspected, No Flaw Detected)"
                 target_file = matched_source_file
-                target_line = r_vuln.line_number or 1
+                target_line = r_vuln.line_number
                 actual_code = "# Target file inspected; automated rules found no active flaw."
                 lang = os.path.splitext(matched_source_file)[1].replace(".", "")
                 fw = None
@@ -133,7 +133,7 @@ def correlate_report_and_code(
                 status = "UNVERIFIED (FILE NOT INCLUDED)"
                 confidence = "Low (Source Code Not Provided)"
                 target_file = r_vuln.file_name or "N/A"
-                target_line = r_vuln.line_number or 1
+                target_line = r_vuln.line_number
                 actual_code = r_vuln.evidence or "# Source file not available."
                 lang = getattr(r_vuln, "language", None)
                 fw = getattr(r_vuln, "framework", None)

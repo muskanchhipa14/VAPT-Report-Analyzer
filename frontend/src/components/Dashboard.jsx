@@ -338,7 +338,7 @@ const Dashboard = ({ user: propUser }) => {
                         </td>
                         <td className="py-3 px-4 text-xs font-mono text-slate-400">
                           <span className="text-indigo-400 font-semibold">{f.language || 'Unknown'}</span>
-                          <span className="text-slate-500 block truncate max-w-xs">{f.file}:{f.line || 1}</span>
+                          <span className="text-slate-500 block truncate max-w-xs">{f.file || 'N/A'}{f.line > 0 ? `:${f.line}` : ''}</span>
                         </td>
                         <td className="py-3 px-4 text-right">
                           <div className="flex items-center justify-end gap-2">
