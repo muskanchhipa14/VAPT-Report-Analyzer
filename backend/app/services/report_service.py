@@ -2,8 +2,19 @@ from sqlalchemy.orm import Session
 from app.models.report import Report
 
 
-def create_report(db: Session, filename: str, user_id: int = None):
-    report = Report(filename=filename, user_id=user_id)
+def create_report(
+    db: Session,
+    filename: str,
+    user_id: int = None,
+    classification_status: str = None,
+    validation_summary: str = None,
+):
+    report = Report(
+        filename=filename,
+        user_id=user_id,
+        classification_status=classification_status,
+        validation_summary=validation_summary,
+    )
     db.add(report)
     db.commit()
     db.refresh(report)

@@ -8,6 +8,14 @@ from app.schemas.vulnerability import VulnerabilityCreate
 from app.models.knowledge_base import KnowledgeBaseItem
 from app.services.ai_remediation_service import generate_remediation
 from app.source_scanner.language_detector import detect_language
+from app.services.document_validator import (
+    DocumentValidationResult,
+    VALID_VAPT_REPORT,
+    build_vapt_pipeline_stages,
+    classify_vapt_document,
+    extract_document_text,
+    validate_and_classify_vapt_file,
+)
 
 VULNERABILITY_RULES = [
     {
@@ -340,29 +348,20 @@ NON_FINDING_SECTION_REGEX = re.compile(
 )
 
 SEVERITY_FIELD_REGEX = re.compile(
-    r"(?is)\bSeverity\b\s*[:\-]?\s*(Critical|High|Medium|Low|Informational|Info)\b"
+    r"(?im)(?:\b(?:Severity|Risk(?:\s+Level|\s+Rating)?)\s*[:\-]\s*(Critical|High|Medium|Low|Informational|Info)\b|^\s*Severity\s*\r?\n\s*(Critical|High|Medium|Low|Informational|Info)\b)"
 )
 
 TARGET_FIELD_REGEX = re.compile(
-    r"(?im)\b(?:Affected\s+(?:Component|File|Endpoint|Target|Service|Header|URL|Host)|Target\s+File|Vulnerable\s+File|Location|Endpoint|File\s+Path)\b\s*[:\-]?\s*(?:\r?\n[ \t]*)?([^\n|]+)"
+    r"(?im)(?:\b(?:Affected\s+(?:Component|File|Endpoint|Target|Service|Header|URL|Host|Asset)|Target\s+File|Vulnerable\s+File|File\s+Path|Location|Endpoint|Target\s+Host)\s*[:\-]\s*(?:\r?\n[ \t]*)?([^\n|]+)|^\s*(?:Affected\s+(?:Component|File|Endpoint|Target|Service|Header|URL|Host|Asset)|Target\s+File|Vulnerable\s+File|File\s+Path)\s*\r?\n[ \t]*([^\n|]+))"
 )
 
 
 def extract_text_from_pdf(file_path: str) -> str:
-    """Extracts text from all pages of the given PDF file using pypdf."""
+    """Extracts text from all pages of the given PDF file using pypdf (with PyMuPDF/OCR fallback)."""
     if not os.path.exists(file_path):
         return ""
-    try:
-        reader = PdfReader(file_path)
-        text = ""
-        for page in reader.pages:
-            page_text = page.extract_text()
-            if page_text:
-                text += page_text + "\n"
-        return text
-    except Exception as e:
-        print(f"Error extracting text from PDF with pypdf: {e}")
-        return ""
+    text, _, _, _ = extract_document_text(file_path, file_path)
+    return text
 
 
 def _normalize_severity(raw_sev: Optional[str]) -> Optional[str]:
@@ -380,15 +379,15 @@ def _looks_like_code(snippet: str) -> bool:
     if not snippet:
         return False
     code_markers = [
-        r"\bSELECT\b.*\bFROM\b",
-        r"\b(?:def|function|class|import|const|let|var|public|private)\b",
-        r"[;{}]\s*$",
+        r"\bSELECT\b.+\bFROM\b.+\bWHERE\b",
+        r"(?m)^\s*(?:def\s+[A-Za-z_]\w*\s*\(|function\s+[A-Za-z_]\w*\s*\(|(?:public|private)\s+class\s+[A-Za-z_]\w*)",
         r"\.innerHTML\s*=",
-        r"\bcursor\.execute\b",
+        r"\bcursor\.execute\s*\(",
         r"\bPreparedStatement\b",
-        r"=\s*['\"][^'\"]*['\"]\s*\+",
+        r"<\?php",
+        r"\b(?:const|let|var)\s+[A-Za-z_]\w*\s*=\s*['\"`]",
     ]
-    return any(re.search(pat, snippet, re.MULTILINE) for pat in code_markers)
+    return any(re.search(pat, snippet) for pat in code_markers)
 
 
 def enrich_vulnerability_with_ai(vuln: VulnerabilityCreate, db: Session = None, evidence_snippet: str = ""):
@@ -483,7 +482,7 @@ def _extract_location_and_line(block_text: str, report_name: str) -> Tuple[str, 
     # 2. Explicit target/location label
     target_match = TARGET_FIELD_REGEX.search(block_text)
     if target_match:
-        raw_target = target_match.group(1).strip()
+        raw_target = (target_match.group(1) or target_match.group(2) or "").strip()
         # Clean inline line suffixes like "app/core/database.py line: 45" or "Dashboard.jsx:112"
         src_in_target = SOURCE_FILE_REGEX.search(raw_target)
         if src_in_target and "http://" not in raw_target.lower() and "https://" not in raw_target.lower():

@@ -57,9 +57,22 @@ def _ensure_sqlite_columns():
             conn = sqlite3.connect(raw_db_path)
             c = conn.cursor()
             
+            # Check reports table
+            existing_report_cols = [r[1] for r in c.execute("PRAGMA table_info(reports)").fetchall()]
+            for col_name, col_type in [
+                ("classification_status", "VARCHAR"),
+                ("validation_summary", "TEXT"),
+            ]:
+                if col_name not in existing_report_cols:
+                    c.execute(f"ALTER TABLE reports ADD COLUMN {col_name} {col_type}")
+
             # Check vulnerabilities table
             existing_vuln_cols = [r[1] for r in c.execute("PRAGMA table_info(vulnerabilities)").fetchall()]
             vuln_columns = [
+                ("report_id", "INTEGER"),
+                ("capec_id", "VARCHAR"),
+                ("owasp_category", "VARCHAR"),
+                ("verification_status", "VARCHAR"),
                 ("cve_id", "VARCHAR"),
                 ("language", "VARCHAR"),
                 ("framework", "VARCHAR"),

@@ -14,6 +14,8 @@ class ReportResponse(BaseModel):
     status: str
     vulnerabilities_count: int
     user_id: int | None = None
+    classification_status: str | None = None
+    validation_summary: str | None = None
 
     class Config:
         from_attributes = True
